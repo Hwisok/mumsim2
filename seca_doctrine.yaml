@@ -1,0 +1,2022 @@
+eta:
+
+  name: SECA_MUMT_DOCTRINE
+
+  version: 1.0
+
+  description: >
+    State Event Condition Action based
+    Manned-Unmanned Teaming BVR Doctrine
+
+###############################################################################
+# GLOBAL
+###############################################################################
+
+global:
+
+  doctrine_type: SECA
+
+  decision_hz: 2
+
+  assignment_hz: 0.2
+
+  assignment_hysteresis_s: 10
+
+  defensive_override_tti_s: 18
+
+  fuel_bingo_frac: 0.14285714285714285
+
+# Supplied simulation parameters, with model assumptions identified separately.
+simulator_defaults:
+  attack_phase_boundary_m: 45000
+  defensive_phase_boundaries_m: [55000, 50000, 45000]
+  minimum_distance_m: {MAV: 25000, UAV: 20000}
+  minimum_altitude_m: 500
+  maximum_altitude_m: 20000
+  minimum_speed_mach: 0.25
+  minimum_speed_mps: 0
+  maximum_speed_mps: 450
+  rwr_quiet_interval_s: 90
+  post_threat_safety_s: 10
+  evade_failure_duration_s: 18
+  offensive_aspect_deg: 90
+  defensive_aspect_min_deg: 120
+  defensive_aspect_max_deg: 180
+  tail_chase_aspect_deg: 60
+  missile_aspect_limit_deg: 145
+  altitude_step_m: 1000
+  speed_step_mps: 50
+  circle_heading_step_deg: 30
+  emergency_offset_deg: 90
+  missile_break_deg: 90
+  turn_prediction_s: 5
+
+simulation:
+  battlefield_length_m: 300000
+  battlefield_width_m: 100000
+  initial_separation_m: 150000
+  blue_base_position_ne_m: [-150000, 0]
+  red_base_position_ne_m: [150000, 0]
+  red_base_arrival_radius_m: 10000
+  duration_s: 900
+  ground_collision_altitude_m: 15
+  aircraft_collision_distance_m: 15
+  fuel_bingo_lb: 1000
+  # Initial fuel is an assumption; see f16_tables.py for the fuel-flow model.
+  initial_fuel_lb: 7000
+  blue_count: 3
+  red_count: 4
+  blue_roles: [UAV, MAV, UAV]
+  red_roles: [MAV, MAV, MAV, MAV]
+  blue_initial_state: CRUISE
+  red_initial_state: ATTACK
+  awacs_position_sigma_m: 200
+  awacs_velocity_sigma_mach: 0.04
+  awacs_hz: 0.2
+  awacs_detection_range_m:
+    Blue: 150000
+    Red: 150000
+
+# The original role sections were comments. Preserve their scope explicitly.
+role_rule_groups:
+  MAV:
+    first: R032
+    last: R045
+  UAV:
+    first: R046
+    last: R070
+
+###############################################################################
+# STATES
+###############################################################################
+
+states:
+
+  CRUISE:
+    code: s1
+    description: Patrol / Search
+
+  ATTACK:
+    code: s2
+    description: Offensive engagement
+
+  DEFENSIVE_ATTACK:
+    code: s3
+    description: Attack under threat
+
+  AUXILIARY:
+    code: s4
+    description: Support mission
+
+  EVADE:
+    code: s5
+    description: Missile evasion
+
+  DEFENSE:
+    code: s6
+    description: Fighter defensive maneuver
+
+  PROTECT:
+    code: s7
+    description: Safety protection state
+
+payload_states:
+
+  GUIDANCE:
+    code: s8
+
+  FIRE:
+    code: s9
+
+###############################################################################
+# EVENTS
+###############################################################################
+
+events:
+
+  AWACS_DETECTS_ENEMY:
+    code: e1
+
+  FCR_DETECTS_ENEMY:
+    code: e2
+
+  GUIDANCE_TASK_ASSIGNED:
+    code: e3
+
+  RWR_LOCK_WARNING:
+    code: e4
+
+  LONG_RWR_WARNING:
+    code: e5
+
+  ENEMY_MISSILE_TERMINAL:
+    code: e6
+
+  EVADE_FAILURE:
+    code: e7
+
+  EVADE_SUCCESS:
+    code: e8
+
+  SAFETY_ASSESSMENT_COMPLETE:
+    code: e9
+
+  ALL_ENEMIES_DESTROYED:
+    code: e10
+
+  ALTITUDE_TOO_LOW:
+    code: e11
+
+  ALTITUDE_TOO_HIGH:
+    code: e12
+
+  SPEED_TOO_LOW:
+    code: e13
+
+  FUEL_TOO_LOW:
+    code: e14
+
+###############################################################################
+# CONDITIONS
+###############################################################################
+
+conditions:
+
+  OFFENSIVE_POSTURE:
+    code: c1
+
+  DEFENSIVE_POSTURE:
+    code: c2
+
+  TAIL_CHASE:
+    code: c3
+
+  BEYOND_PHASE_1:
+    code: c4
+
+  PHASE_1_2:
+    code: c5
+
+  PHASE_2_3:
+    code: c6
+
+  PHASE_3_4:
+    code: c7
+
+  MINIMUM_DISTANCE:
+    code: c8
+
+  MISSILES_AVAILABLE:
+    code: c9
+
+  SAFETY_TIME_ACTIVE:
+    code: c10
+
+  MISSILE_ASPECT_LT_145:
+    code: c11
+
+  ALTITUDE_REDUCTION_ALLOWED:
+    code: c12
+
+  AUXILIARY_CONDITION:
+    code: c13
+
+###############################################################################
+# ACTIONS
+###############################################################################
+
+actions:
+
+  TACTICAL_LAUNCH:
+    code: a0
+
+  CIRCLE:
+    code: a1
+
+  TRACK:
+    code: a2
+
+  MISSILE_BREAK_RIGHT:
+    code: a3
+
+  MISSILE_BREAK_LEFT:
+    code: a4
+
+  TURN_AGAINST_MISSILE:
+    code: a5
+
+  OFFSET_RIGHT_30:
+    code: a6
+
+  OFFSET_LEFT_30:
+    code: a7
+
+  OFFSET_RIGHT_45:
+    code: a8
+
+  OFFSET_LEFT_45:
+    code: a9
+
+  TURN_AGAINST_FIGHTER:
+    code: a10
+
+  EMERGENCY_RIGHT_OFFSET_DESCEND:
+    code: a11
+
+  EMERGENCY_LEFT_OFFSET_DESCEND:
+    code: a12
+
+  CLIMB:
+    code: a13
+
+  DESCEND:
+    code: a14
+
+  ACCELERATE:
+    code: a15
+
+  FLY_STRAIGHT:
+    code: a16
+
+  RTB:
+    code: a17
+
+###############################################################################
+# TARGET ASSIGNMENT
+###############################################################################
+
+target_assignment:
+
+  enabled: true
+
+  method: HUNGARIAN
+
+  reevaluate_hz: 0.2
+
+  hysteresis_s: 10
+
+  constraints:
+
+    max_targets_per_shooter: 1
+
+    max_shooters_per_target: 1
+
+###############################################################################
+# GUIDANCE ASSIGNMENT
+###############################################################################
+
+guidance_assignment:
+  max_weight: 2.5
+
+  enabled: true
+
+  method: HUNGARIAN
+
+  handover_enabled: true
+
+  launcher_must_guide: false
+
+  best_sensor_priority: true
+
+  support_multiple_missiles: false
+
+###############################################################################
+# LAUNCH DECISION
+###############################################################################
+
+launch_decision:
+
+  model: VALUE_DISTANCE
+
+  launch_threshold: 0.65
+
+  salvo_threshold: 0.85
+
+  prohibit_duplicate_engagement: true
+
+  target_value_weights:
+
+    AWACS: 1.0
+
+    BOMBER: 0.9
+
+    MISSILE_TRUCK: 0.8
+
+    FIGHTER: 0.7
+
+    UAV: 0.5
+
+  side_policies:
+    Blue:
+      allowed_states: [ATTACK, DEFENSIVE_ATTACK]
+      tactical_launch_exception: false
+    Red:
+      allowed_states: [ATTACK, DEFENSIVE_ATTACK]
+      tactical_launch_exception: true
+
+###############################################################################
+# RULE ARBITRATION
+###############################################################################
+
+rule_arbitration:
+
+  strategy: STATE_PRIORITY
+
+  # Simulator lifecycle policy: outrank engagement loops, not safety protection.
+  rule_priority:
+    R007: 75
+    R013: 74
+    R016: 74
+    R009: 65
+    R071: 66
+    R072: 67
+
+  state_priority:
+
+    EVADE: 100
+
+    DEFENSE: 90
+
+    PROTECT: 80
+
+    DEFENSIVE_ATTACK: 70
+
+    ATTACK: 60
+
+    AUXILIARY: 50
+
+    CRUISE: 40
+
+###############################################################################
+# RULES
+###############################################################################
+
+rules:
+
+####################################################################
+# GENERAL RULES
+####################################################################
+
+- id: R001
+
+  state: ANY
+
+  when:
+
+    all:
+
+      - event: ALTITUDE_TOO_HIGH
+
+  action:
+
+    - DESCEND
+
+  next_state: PROTECT
+
+- id: R002
+
+  state: ANY
+
+  when:
+
+    all:
+
+      - not_event: ALTITUDE_TOO_HIGH
+
+      - event: SPEED_TOO_LOW
+
+  action:
+
+    - ACCELERATE
+
+  next_state: PROTECT
+
+- id: R003
+
+  state: ANY
+
+  when:
+
+    all:
+
+      - event: ALTITUDE_TOO_LOW
+
+      - not_event: SPEED_TOO_LOW
+
+  action:
+
+    - CLIMB
+
+  next_state: PROTECT
+
+- id: R004
+
+  state: ANY
+
+  when:
+
+    all:
+
+      - not_event: ALTITUDE_TOO_LOW
+
+      - not_event: ALTITUDE_TOO_HIGH
+
+      - not_event: SPEED_TOO_LOW
+
+      - not_event: ENEMY_MISSILE_TERMINAL
+
+      - event: FUEL_TOO_LOW
+
+  action:
+
+    - RTB
+
+  next_state: PROTECT
+
+- id: R005
+
+  state:
+
+    - CRUISE
+    # Terminal-warning protection also applies while actively attacking.
+    - ATTACK
+    - DEFENSIVE_ATTACK
+    - AUXILIARY
+    - PROTECT
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - condition: MISSILE_ASPECT_LT_145
+
+  action:
+
+    choose_one:
+
+      - MISSILE_BREAK_RIGHT
+
+      - MISSILE_BREAK_LEFT
+
+  next_state: EVADE
+
+- id: R006
+
+  state:
+
+    - CRUISE
+    - ATTACK
+    - DEFENSIVE_ATTACK
+    - AUXILIARY
+    - PROTECT
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - not_condition: MISSILE_ASPECT_LT_145
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: DEFENSE
+
+- id: R007
+
+  state:
+
+    - ATTACK
+    - DEFENSIVE_ATTACK
+    - AUXILIARY
+
+  when:
+
+    all:
+
+      - event: ALL_ENEMIES_DESTROYED
+
+  action:
+
+    - RTB
+
+  next_state: CRUISE
+
+- id: R008
+
+  state: CRUISE
+
+  action:
+
+    - CIRCLE
+
+  next_state: CRUISE
+
+# Simulator search behavior: close on an AWACS cue before FCR acquisition.
+- id: R008A
+  state: CRUISE
+  when:
+    all:
+      - event: AWACS_DETECTS_ENEMY
+      - not_event: FCR_DETECTS_ENEMY
+  action: [TRACK]
+  next_state: CRUISE
+
+- id: R009
+
+  state: CRUISE
+
+  when:
+
+    all:
+
+      - event: AWACS_DETECTS_ENEMY
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R010
+
+  state: CRUISE
+
+  when:
+
+    all:
+
+      - event: RWR_LOCK_WARNING
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R011
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: BEYOND_PHASE_1
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R012
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - event: RWR_LOCK_WARNING
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R013
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: MISSILES_AVAILABLE
+
+  next_state: AUXILIARY
+
+- id: R014
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: LONG_RWR_WARNING
+
+      - event: ALL_ENEMIES_DESTROYED
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R015
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: BEYOND_PHASE_1
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R016
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: MISSILES_AVAILABLE
+
+  next_state: AUXILIARY
+
+- id: R017
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: ALL_ENEMIES_DESTROYED
+
+      - not_condition: AUXILIARY_CONDITION
+
+  action:
+
+    - RTB
+
+  next_state: AUXILIARY
+
+- id: R018
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - not_condition: AUXILIARY_CONDITION
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_45
+
+      - OFFSET_LEFT_45
+
+  next_state: AUXILIARY
+
+- id: R019
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: BEYOND_PHASE_1
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    - TRACK
+
+  next_state: AUXILIARY
+
+- id: R020
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - not_event: ENEMY_MISSILE_TERMINAL
+
+      - event: SAFETY_ASSESSMENT_COMPLETE
+
+  action:
+
+    - LAUNCH_OPTIONAL
+
+  next_state: ATTACK
+
+- id: R021
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - not_event: EVADE_FAILURE
+
+      - not_condition: SAFETY_TIME_ACTIVE
+
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    choose_one:
+
+      - MISSILE_BREAK_RIGHT
+
+      - MISSILE_BREAK_LEFT
+
+  next_state: EVADE
+
+- id: R022
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - not_event: ENEMY_MISSILE_TERMINAL
+
+      - condition: SAFETY_TIME_ACTIVE
+
+  action:
+
+    - FLY_STRAIGHT
+
+  next_state: EVADE
+
+- id: R023
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - not_event: EVADE_FAILURE
+
+      - not_condition: SAFETY_TIME_ACTIVE
+
+      - not_condition: MINIMUM_DISTANCE
+
+  action:
+
+    choose_one:
+
+      - MISSILE_BREAK_RIGHT
+      - MISSILE_BREAK_LEFT
+
+  next_state: EVADE
+
+- id: R024
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - event: EVADE_FAILURE
+
+      - not_event: ALL_ENEMIES_DESTROYED
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: DEFENSE
+
+- id: R025
+
+  state: EVADE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - condition: SAFETY_TIME_ACTIVE
+
+      - not_event: EVADE_FAILURE
+
+      - not_event: ALTITUDE_TOO_LOW
+
+      - not_event: ALTITUDE_TOO_HIGH
+
+      - not_event: SPEED_TOO_LOW
+
+      - not_event: FUEL_TOO_LOW
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: DEFENSE
+
+- id: R026
+
+  state: DEFENSE
+
+  when:
+
+    all:
+
+      - not_event: ENEMY_MISSILE_TERMINAL
+
+      - event: SAFETY_ASSESSMENT_COMPLETE
+
+  next_state: ATTACK
+
+- id: R027
+
+  state: DEFENSE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - condition: MINIMUM_DISTANCE
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: ATTACK
+
+- id: R028
+
+  state: DEFENSE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - not_condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: DEFENSE
+
+- id: R029
+
+  state: DEFENSE
+
+  when:
+
+    all:
+
+      - not_event: ENEMY_MISSILE_TERMINAL
+
+      - condition: SAFETY_TIME_ACTIVE
+
+  action:
+
+    - FLY_STRAIGHT
+
+  next_state: DEFENSE
+
+- id: R030
+
+  state: DEFENSE
+
+  when:
+
+    all:
+
+      - event: ENEMY_MISSILE_TERMINAL
+
+      - not_condition: MINIMUM_DISTANCE
+
+  action:
+
+    - TURN_AGAINST_MISSILE
+
+  next_state: DEFENSE
+
+- id: R031
+
+  state: PROTECT
+
+  when:
+
+    all:
+
+      - not_event: ALTITUDE_TOO_LOW
+
+      - not_event: ALTITUDE_TOO_HIGH
+
+      - not_event: SPEED_TOO_LOW
+
+      - not_event: FUEL_TOO_LOW
+
+  next_state: ATTACK
+
+####################################################################
+# MAV RULES
+####################################################################
+
+- id: R032
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: OFFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R033
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: OFFENSIVE_POSTURE
+
+      - condition: DEFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R034
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: DEFENSIVE_POSTURE
+
+      - condition: TAIL_CHASE
+
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_30
+        - OFFSET_LEFT_30
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R035
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: OFFENSIVE_POSTURE
+
+      - not_condition: DEFENSIVE_POSTURE
+
+      - not_condition: TAIL_CHASE
+
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R036
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R037
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: PHASE_1_2
+
+  action:
+
+    - TRACK
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R038
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: PHASE_1_2
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R039
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: PHASE_2_3
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R040
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: PHASE_2_3
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R041
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R042
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - not_condition: OFFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R043
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    choose_one:
+
+      - EMERGENCY_RIGHT_OFFSET_DESCEND
+
+      - EMERGENCY_LEFT_OFFSET_DESCEND
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R044
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - not_condition: OFFENSIVE_POSTURE
+
+      - condition: MINIMUM_DISTANCE
+
+  action:
+
+    choose_one:
+
+      - EMERGENCY_RIGHT_OFFSET_DESCEND
+
+      - EMERGENCY_LEFT_OFFSET_DESCEND
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R045
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - any:
+
+          - condition: PHASE_3_4
+
+          - condition: MINIMUM_DISTANCE
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: AUXILIARY
+
+####################################################################
+# UAV RULES
+####################################################################
+
+- id: R046
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: ATTACK
+
+- id: R047
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_30
+        - OFFSET_LEFT_30
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TRACK
+
+  next_state: ATTACK
+
+- id: R048
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: DEFENSIVE_POSTURE
+      - condition: TAIL_CHASE
+      - condition: PHASE_3_4
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R049
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: DEFENSIVE_POSTURE
+      - not_condition: TAIL_CHASE
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_30
+        - OFFSET_LEFT_30
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TRACK
+
+  next_state: ATTACK
+
+- id: R050
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: OFFENSIVE_POSTURE
+      - condition: MINIMUM_DISTANCE
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R051
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_45
+        - OFFSET_LEFT_45
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TRACK
+
+  next_state: ATTACK
+
+- id: R052
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: DEFENSIVE_POSTURE
+      - condition: MINIMUM_DISTANCE
+
+  action:
+
+    - TRACK
+
+  next_state: ATTACK
+
+- id: R053
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - not_condition: DEFENSIVE_POSTURE
+      - not_condition: TAIL_CHASE
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_45
+        - OFFSET_LEFT_45
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TRACK
+
+  next_state: ATTACK
+
+- id: R054
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+
+      - any:
+
+          - condition: PHASE_1_2
+          - condition: PHASE_2_3
+
+  action:
+
+    - TRACK
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R055
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+      - condition: PHASE_1_2
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+      - OFFSET_LEFT_30
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R056
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+      - condition: PHASE_2_3
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_45
+      - OFFSET_LEFT_45
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R057
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+      - OFFSET_LEFT_30
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R058
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R059
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+      - not_condition: DEFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_45
+      - OFFSET_LEFT_45
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R060
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - not_condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+      - condition: PHASE_3_4
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R061
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - not_condition: OFFENSIVE_POSTURE
+
+      - not_condition: DEFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+  action:
+
+    - TRACK
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R062
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+
+    - TRACK
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R063
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_event: LONG_RWR_WARNING
+
+      - condition: OFFENSIVE_POSTURE
+
+      - condition: MINIMUM_DISTANCE
+
+  decision:
+    choose_one:
+      - TACTICAL_LAUNCH
+      - NO_TACTICAL_LAUNCH
+
+  action:
+    choose_one:
+      - OFFSET_RIGHT_45
+      - OFFSET_LEFT_45
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R064
+
+  state: DEFENSIVE_ATTACK
+
+  when:
+
+    all:
+
+      - not_event: LONG_RWR_WARNING
+
+      - not_condition: OFFENSIVE_POSTURE
+
+      - condition: MINIMUM_DISTANCE
+
+  action:
+
+    choose_one:
+
+      - EMERGENCY_RIGHT_OFFSET_DESCEND
+
+      - EMERGENCY_LEFT_OFFSET_DESCEND
+
+  next_state: DEFENSIVE_ATTACK
+
+- id: R065
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: PHASE_3_4
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: AUXILIARY
+
+- id: R066
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: DEFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: AUXILIARY
+
+- id: R067
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_condition: DEFENSIVE_POSTURE
+
+      - condition: PHASE_3_4
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: AUXILIARY
+
+- id: R068
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: MINIMUM_DISTANCE
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_45
+
+      - OFFSET_LEFT_45
+
+  next_state: AUXILIARY
+
+- id: R069
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: TAIL_CHASE
+
+      - condition: MINIMUM_DISTANCE
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: AUXILIARY
+
+- id: R070
+
+  state: AUXILIARY
+
+  when:
+
+    all:
+
+      - not_event: GUIDANCE_TASK_ASSIGNED
+
+      - not_condition: TAIL_CHASE
+
+      - condition: MINIMUM_DISTANCE
+
+      - condition: AUXILIARY_CONDITION
+
+  action:
+
+    - TURN_AGAINST_FIGHTER
+
+  next_state: AUXILIARY
+
+- id: R071
+
+  side: Red
+
+  role: MAV
+
+  state: ATTACK
+
+  when:
+
+    condition: PHASE_3_4
+
+  decision:
+
+    choose_one:
+
+      - TACTICAL_LAUNCH
+
+      - NO_TACTICAL_LAUNCH
+
+    tactical_launch_branch:
+
+      choose_one:
+
+        - OFFSET_RIGHT_30
+
+        - OFFSET_LEFT_30
+
+    no_tactical_launch_branch:
+
+      action:
+
+        - TRACK
+
+  next_state: ATTACK
+
+- id: R072
+
+  side: Red
+
+  role: MAV
+
+  state: ATTACK
+
+  when:
+
+    all:
+
+      - event: GUIDANCE_TASK_ASSIGNED
+
+      - condition: PHASE_3_4
+
+  action:
+
+    choose_one:
+
+      - OFFSET_RIGHT_30
+
+      - OFFSET_LEFT_30
+
+  next_state: ATTACK
+
+###############################################################################
+# EXECUTION ORDER
+###############################################################################
+
+execution:
+
+  pipeline:
+
+    - target_assignment
+
+    - guidance_assignment
+
+    - launch_decision
+
+    - rule_matching
+
+    - rule_arbitration
+
+    - state_transition
+
+    - action_generation

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.acmi
+.pytest_cache/
+output.txt.acmi
+*.decisions.csv
