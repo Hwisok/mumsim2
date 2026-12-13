@@ -64,13 +64,12 @@ class ImageParameterTests(unittest.TestCase):
         fighters = build_scenario(self.trim, self.doctrine)
         blue = [f for f in fighters if f.side == "Blue"]
         red = [f for f in fighters if f.side == "Red"]
-        self.assertEqual((len(blue), len(red)), (3, 4))
-        self.assertEqual([fighter.identifier for fighter in blue], ["B_U1", "B_M", "B_U2"])
-        self.assertEqual([fighter.identifier for fighter in red],
-                         ["R_M1", "R_M2", "R_M3", "R_M4"])
+        self.assertEqual((len(blue), len(red)), (2, 1))
+        self.assertEqual([fighter.identifier for fighter in blue], ["B_U1", "B_M"])
+        self.assertEqual([fighter.identifier for fighter in red], ["R_M"])
         self.assertEqual(sum("MAV" in f.role for f in blue), 1)
-        self.assertEqual(sum("UAV" in f.role for f in blue), 2)
-        self.assertEqual(sum("MAV" in f.role for f in red), 4)
+        self.assertEqual(sum("UAV" in f.role for f in blue), 1)
+        self.assertEqual(sum("MAV" in f.role for f in red), 1)
         self.assertEqual((blue[0].initial_state, red[0].initial_state), ("CRUISE", "ATTACK"))
         blue_center = np.mean([fighter.state[6:9] for fighter in blue], axis=0)
         red_center = np.mean([fighter.state[6:9] for fighter in red], axis=0)
@@ -152,7 +151,8 @@ class ImageParameterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_scenario(self.trim, self.doctrine)
 
-    def test_duplicate_assignment_does_not_duplicate_shot(self):
+
+    def test_duplicate_assignment_allows_viable_shot(self):
         blue1, blue2 = self.fighter(), self.fighter("B2", east=1000)
         blue1.initial_state = blue2.initial_state = "ATTACK"
         red = self.fighter("R1", "Red", north=30000, heading=math.pi)
@@ -161,12 +161,8 @@ class ImageParameterTests(unittest.TestCase):
         self.assertTrue(all(f.assigned_target_id == "R1" for f in (blue1, blue2)))
         env.step()
         shots = [m for m in env.missiles if m.target_id == "R1"]
-        self.assertEqual(len(shots), 1)
-        shots[0].active = False
-        blue1.launcher.next_launch_time = 100
-        env.time_s = 5
-        env.step()
-        self.assertEqual(sum(m.active and m.target_id == "R1" for m in env.missiles), 1)
+        self.assertEqual(len(shots), 2)
+        self.assertTrue(all(m.active for m in shots))
 
     def test_enemy_missile_does_not_block_friendly_shot(self):
         fighter = self.fighter()

@@ -64,10 +64,10 @@ simulation:
   fuel_bingo_lb: 1000
   # Initial fuel is an assumption; see f16_tables.py for the fuel-flow model.
   initial_fuel_lb: 7000
-  blue_count: 3
-  red_count: 4
-  blue_roles: [UAV, MAV, UAV]
-  red_roles: [MAV, MAV, MAV, MAV]
+  blue_count: 2
+  red_count: 1
+  blue_roles: [UAV, MAV]
+  red_roles: [MAV]
   blue_initial_state: CRUISE
   red_initial_state: ATTACK
   awacs_position_sigma_m: 200
@@ -353,39 +353,7 @@ launch_decision:
     Red:
       allowed_states: [ATTACK, DEFENSIVE_ATTACK]
       tactical_launch_exception: true
-
-###############################################################################
-# RULE ARBITRATION
-###############################################################################
-
-rule_arbitration:
-
-  strategy: STATE_PRIORITY
-
-  # Simulator lifecycle policy: outrank engagement loops, not safety protection.
-  rule_priority:
-    R007: 75
-    R013: 74
-    R016: 74
-    R009: 65
-    R071: 66
-    R072: 67
-
-  state_priority:
-
-    EVADE: 100
-
-    DEFENSE: 90
-
-    PROTECT: 80
-
-    DEFENSIVE_ATTACK: 70
-
-    ATTACK: 60
-
-    AUXILIARY: 50
-
-    CRUISE: 40
+      require_target_closing: true
 
 ###############################################################################
 # RULES
@@ -1936,87 +1904,3 @@ rules:
     - TURN_AGAINST_FIGHTER
 
   next_state: AUXILIARY
-
-- id: R071
-
-  side: Red
-
-  role: MAV
-
-  state: ATTACK
-
-  when:
-
-    condition: PHASE_3_4
-
-  decision:
-
-    choose_one:
-
-      - TACTICAL_LAUNCH
-
-      - NO_TACTICAL_LAUNCH
-
-    tactical_launch_branch:
-
-      choose_one:
-
-        - OFFSET_RIGHT_30
-
-        - OFFSET_LEFT_30
-
-    no_tactical_launch_branch:
-
-      action:
-
-        - TRACK
-
-  next_state: ATTACK
-
-- id: R072
-
-  side: Red
-
-  role: MAV
-
-  state: ATTACK
-
-  when:
-
-    all:
-
-      - event: GUIDANCE_TASK_ASSIGNED
-
-      - condition: PHASE_3_4
-
-  action:
-
-    choose_one:
-
-      - OFFSET_RIGHT_30
-
-      - OFFSET_LEFT_30
-
-  next_state: ATTACK
-
-###############################################################################
-# EXECUTION ORDER
-###############################################################################
-
-execution:
-
-  pipeline:
-
-    - target_assignment
-
-    - guidance_assignment
-
-    - launch_decision
-
-    - rule_matching
-
-    - rule_arbitration
-
-    - state_transition
-
-    - action_generation

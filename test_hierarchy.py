@@ -247,17 +247,13 @@ class HierarchyTests(unittest.TestCase):
         _, _, conditions = engine.observe(fighter, [], [], .5)
         self.assertNotIn("BEYOND_PHASE_1", conditions)
 
-    def test_lifecycle_priority_is_configurable(self):
+    def test_equal_specificity_general_rules_follow_yaml_order(self):
         fighter = self.fighter()
         fighter.launcher.remaining = 0
         fighter.rwr.lock_alert = True
         engine = FighterDecision(self.doctrine)
         engine.state = "ATTACK"
         result = engine.update(fighter, [self.track(fighter)], [], 0)
-        self.assertEqual(result.rule_id, "R013")
-        self.doctrine.data["rule_arbitration"]["rule_priority"]["R013"] = 0
-        engine.state = "ATTACK"
-        result = engine.update(fighter, [self.track(fighter)], [], .5)
         self.assertEqual(result.rule_id, "R012")
 
     def test_awacs_only_behind_target_executes_geometry_rules_without_firing(self):
@@ -310,7 +306,7 @@ class HierarchyTests(unittest.TestCase):
                 self.assertEqual("RWR_LOCK_WARNING" in events, locked)
                 self.assertEqual("LONG_RWR_WARNING" in events, expected)
 
-    def test_actual_yaml_offsets_without_e5_in_60km_pair(self):
+    def test_actual_yaml_decisions_without_e5_in_60km_pair(self):
         mav = self.fighter()
         uav = self.fighter("R1", north=60000, side="Red", role="F-16 UAV")
         mav.launcher.next_launch_time = 100
@@ -325,8 +321,9 @@ class HierarchyTests(unittest.TestCase):
             for fighter in (mav, uav):
                 self.assertTrue(np.isfinite(fighter.state).all())
                 self.assertAlmostEqual(float(np.linalg.norm(fighter.state[9:13])), 1.)
-        self.assertIn("R038", seen)
-        self.assertIn("R055", seen)
+        self.assertIn("R012", seen)
+        self.assertIn("R041", seen)
+        self.assertIn("R058", seen)
 
     def test_best_sensor_guidance_grouping_handover_and_terminal(self):
         self.doctrine.data["guidance_assignment"]["support_multiple_missiles"] = True

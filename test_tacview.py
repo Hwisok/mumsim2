@@ -132,6 +132,7 @@ class TacviewExportTests(unittest.TestCase):
                 ("Blue", "MAV", "B_M", "F-16", "B-MAV"),
                 ("Blue", "UAV", "B_U1", "B-2", "B-U1"),
                 ("Blue", "UAV", "B_U2", "B-2", "B-U2"),
+                ("Red", "MAV", "R_M", "MiG-29", "R-M"),
                 ("Red", "MAV", "R_M1", "MiG-29", "R-M1"),
                 ("Red", "MAV", "R_M2", "MiG-29", "R-M2"),
                 ("Red", "MAV", "R_M3", "MiG-29", "R-M3")):

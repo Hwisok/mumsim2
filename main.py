@@ -95,7 +95,7 @@ def export_missile(exporter, object_id, missile, lat0, lon0):
 
 class DecisionTrace:
     fields = (
-        "time_s", "fighter", "previous_state", "state", "matched_rules", "selected_rule",
+        "time_mmss", "fighter", "previous_state", "state", "matched_rules", "selected_rule",
         "previous_actions", "actions", "target", "assessment_target", "guidance_target", "guidance_missiles",
         "fired", "launched_missile", "launch_guidance_provider",
         "events", "conditions", "g_fire", "g_left", "g_track", "d_value_m",
@@ -113,8 +113,9 @@ class DecisionTrace:
         assessment = decision.assessment
         selected = decision.rule_id or "UNMATCHED"
         actions = ";".join(decision.actions)
+        minutes, seconds = divmod(int(time_s), 60)
         row = {
-            "time_s": f"{time_s:.2f}",
+            "time_mmss": f"{minutes:02d}:{seconds:02d}",
             "fighter": fighter.identifier,
             "previous_state": decision.previous_state,
             "state": decision.state,
@@ -185,7 +186,8 @@ def build_scenario(trim, doctrine=None):
         uav_index = 0
         mav_index = 0
         mav_count = role_config.count("MAV")
-        for index, offset in enumerate(np.linspace(-5000, 5000, count)):
+        offsets = [0.] if count == 1 else np.linspace(-5000, 5000, count)
+        for index, offset in enumerate(offsets):
             role = role_config[index]
             if role == "MAV":
                 mav_index += 1

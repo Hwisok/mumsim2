@@ -38,7 +38,7 @@ class DoctrineTests(unittest.TestCase):
         self.assertEqual(action_list({"choose_one": ["TRACK", "CIRCLE"]}), ["TRACK"])
         self.assertEqual(action_list({"action": ["TRACK"]}), ["TRACK"])
 
-    def test_priority_specificity_and_order(self):
+    def test_general_rules_precede_special_rules_then_specificity_and_order(self):
         doctrine = Doctrine()
         doctrine.rules = [
             {"id": "A", "state": "ANY", "next_state": "ATTACK", "action": ["TRACK"]},
@@ -49,7 +49,30 @@ class DoctrineTests(unittest.TestCase):
         ]
         self.assertEqual(doctrine.select_rule("CRUISE", "MAV", {"E"}, set())["id"], "B")
         doctrine.rules.append({"id": "D", "state": "ANY", "next_state": "EVADE"})
-        self.assertEqual(doctrine.select_rule("CRUISE", "MAV", {"E"}, set())["id"], "D")
+        doctrine.rules.insert(0, {
+            "id": "S", "role": "MAV", "state": "ANY", "next_state": "EVADE",
+            "when": {"all": [{"event": "E"}, {"condition": "C"}]},
+        })
+        self.assertEqual(
+            [r["id"] for r in doctrine.matching_rules("CRUISE", "MAV", {"E"}, {"C"})],
+            ["B", "C", "A", "D", "S"])
+        self.assertEqual(doctrine.select_rule("CRUISE", "MAV", {"E"}, {"C"})["id"], "B")
+
+    def test_removed_doctrine_extensions_are_absent(self):
+        self.assertNotIn("rule_arbitration", self.doctrine.data)
+        self.assertNotIn("execution", self.doctrine.data)
+        self.assertFalse({"c14", "c15", "c16", "c17", "c18", "c19", "c20"} &
+                         {item["code"] for item in self.doctrine.data["conditions"].values()})
+        self.assertFalse({"a18", "a19"} &
+                         {item["code"] for item in self.doctrine.data["actions"].values()})
+        self.assertFalse({f"R{i:03d}" for i in range(71, 79)} &
+                         {rule["id"] for rule in self.doctrine.rules})
+
+    def test_general_specificity_applies_even_with_safety_event(self):
+        rules = self.doctrine.matching_rules(
+            "ATTACK", "MAV", {"ALTITUDE_TOO_HIGH", "ENEMY_MISSILE_TERMINAL"},
+            {"MISSILE_ASPECT_LT_145"})
+        self.assertEqual([rule["id"] for rule in rules[:2]], ["R005", "R001"])
 
     def test_actual_role_scope_and_launch_branch(self):
         conditions = {"OFFENSIVE_POSTURE", "DEFENSIVE_POSTURE", "PHASE_3_4", "MISSILES_AVAILABLE"}
@@ -86,7 +109,7 @@ class DoctrineTests(unittest.TestCase):
         other = FighterDecision(self.doctrine)
         self.assertEqual(other.state, "CRUISE")
 
-    def test_both_awacs_detect_and_transition_from_cruise_to_attack(self):
+    def test_both_awacs_cue_cruise_approach_until_fcr_detection(self):
         blue = self.fighter(north=-70000)
         red = self.fighter("R1", "Red", north=70000, heading=math.pi)
         env = ScenarioEnvironment([blue, red], self.trim, doctrine=self.doctrine)
@@ -95,43 +118,16 @@ class DoctrineTests(unittest.TestCase):
         self.assertIn("B1", red.awacs_estimates)
         initial_distance = float(np.linalg.norm(red.state[6:9] - blue.state[6:9]))
         env.step()
-        self.assertEqual(blue.decision.last_decision.rule_id, "R009")
-        self.assertEqual(blue.decision.last_decision.state, "ATTACK")
-        self.assertEqual(red.decision.last_decision.rule_id, "R009")
-        self.assertEqual(red.decision.state, "ATTACK")
+        self.assertEqual(blue.decision.last_decision.rule_id, "R008A")
+        self.assertEqual(blue.decision.last_decision.state, "CRUISE")
+        self.assertEqual(red.decision.last_decision.rule_id, "R008A")
+        self.assertEqual(red.decision.state, "CRUISE")
         self.assertLess(float(np.linalg.norm(red.state[6:9] - blue.state[6:9])), initial_distance)
+        self.assertEqual(self.doctrine.select_rule(
+            "CRUISE", "MAV", {"AWACS_DETECTS_ENEMY", "FCR_DETECTS_ENEMY"}, set()
+        )["id"], "R009")
 
-    def test_red_mav_selects_side_scoped_skate_launch_rule(self):
-        conditions = {"PHASE_3_4", "OFFENSIVE_POSTURE", "MISSILES_AVAILABLE"}
-        blue_rule = self.doctrine.select_rule(
-            "ATTACK", "F-16 MAV", set(), conditions, side="Blue")
-        red_rule = self.doctrine.select_rule(
-            "ATTACK", "F-16 MAV", set(), conditions, side="Red")
 
-        self.assertNotEqual(blue_rule["id"], "R071")
-        self.assertEqual(red_rule["id"], "R071")
-        self.assertIn("decision", red_rule)
-
-    def test_red_skate_launch_and_guidance_hold_offset(self):
-        fighter = self.fighter("R_M1", "Red", role="F-16 MAV", north=0, heading=math.pi)
-        engine = FighterDecision(self.doctrine, initial_state="ATTACK")
-        assessments = [
-            LaunchAssessment(0, 0, 0, 0, False),
-            LaunchAssessment(1, 1, 1, 100000, True),
-        ]
-        track = replace(self.track(30000, velocity=(250, 0, 0)),
-                        line_of_sight_ned=np.array([-1., 0, 0]),
-                        target_position_ned_m=np.array([-30000., 0, self.trim["state"][8]]))
-        with patch("decision.evaluate_launch_condition", side_effect=assessments):
-            launched = engine.update(fighter, [track], [], 0)
-        self.assertEqual(launched.rule_id, "R072")
-        self.assertIn("TACTICAL_LAUNCH", launched.actions)
-        self.assertIn("OFFSET_RIGHT_30", launched.actions)
-
-        engine.next_update_s = 0
-        held = engine.update(fighter, [track], [], .5)
-        self.assertEqual(held.rule_id, "R072")
-        self.assertEqual(held.actions, ("OFFSET_RIGHT_30",))
 
     def test_mws_post_threat_timer_and_safety(self):
         fighter = self.fighter()
@@ -274,7 +270,7 @@ class DoctrineTests(unittest.TestCase):
                             target_position_ned_m=np.array([-30000., 0, self.trim["state"][8]]))
             launched = engine.update(fighter, [track], [], .5)
         self.assertIn("LAUNCH", launched.actions)
-        self.assertIn("OFFSET_RIGHT_30", launched.actions)
+        self.assertIn("TURN_AGAINST_FIGHTER_RIGHT", launched.actions)
 
     def test_optional_exception_only_in_tactical_branch_and_not_saturated(self):
         doctrine = Doctrine()
@@ -382,7 +378,7 @@ class DoctrineTests(unittest.TestCase):
         self.assertNotIn("LAUNCH", self.doctrine.data["actions"])
         self.assertEqual(
             {r["id"] for r in self.doctrine.rules if "decision" in r},
-            set(maneuvers) | {"R071"},
+            set(maneuvers),
         )
         for rule in self.doctrine.rules:
             if rule["id"] not in maneuvers:
@@ -398,11 +394,22 @@ class DoctrineTests(unittest.TestCase):
                             "allowed_states"] = None
                         doctrine.data["launch_decision"]["side_policies"]["Blue"][
                             "tactical_launch_exception"] = True
-                        role = "F-16 UAV" if rule["id"] >= "R046" else "F-16 MAV"
-                        fighter = self.fighter(role=role)
+                        doctrine.data["launch_decision"]["side_policies"]["Red"][
+                            "tactical_launch_exception"] = True
+                        role = rule.get(
+                            "role", "UAV" if rule["id"] >= "R046" else "MAV")
+                        fighter = self.fighter(
+                            side=rule.get("side", "Blue"), role=f"F-16 {role}")
                         engine = FighterDecision(doctrine)
                         engine.state = rule["state"]
-                        predicates = rule["when"]["all"]
+                        def leaves(expression):
+                            if "all" in expression or "any" in expression:
+                                for key in ("all", "any"):
+                                    for child in expression.get(key, ()):
+                                        yield from leaves(child)
+                            else:
+                                yield expression
+                        predicates = list(leaves(rule["when"]))
                         events = {p["event"] for p in predicates if "event" in p}
                         conditions = {p["condition"] for p in predicates if "condition" in p}
                         def choose(options, *args):
@@ -455,7 +462,8 @@ class DoctrineTests(unittest.TestCase):
                     "allowed_states"] = None
                 doctrine.data["launch_decision"]["side_policies"]["Blue"][
                     "tactical_launch_exception"] = True
-                doctrine.data["launch_decision"]["prohibit_duplicate_engagement"] = blocked == "duplicate"
+                doctrine.data["launch_decision"]["prohibit_duplicate_engagement"] = (
+                    blocked in ("duplicate", "saturated"))
                 doctrine.rules = [{
                     "id": "TEST", "state": "ANY", "next_state": "ATTACK",
                     "decision": {"choose_one": ["TACTICAL_LAUNCH", "NO_TACTICAL_LAUNCH"]},
@@ -475,10 +483,54 @@ class DoctrineTests(unittest.TestCase):
                 missiles = [SimpleNamespace(active=True, launcher_id="B2", target_id="R1",
                                            launcher_side="Blue")
                             for _ in range(3 if blocked == "saturated" else 2)]
-                result = FighterDecision(doctrine).update(
-                    fighter, [] if blocked == "no_track" else [track], missiles, 0)
-                self.assertEqual(result.fired, blocked == "none")
-                self.assertEqual("TACTICAL_LAUNCH" in result.actions, blocked == "none")
+                with patch("decision.predict_intercept",
+                           return_value=blocked in ("none", "saturated")):
+                    result = FighterDecision(doctrine).update(
+                        fighter, [] if blocked == "no_track" else [track], missiles, 0)
+                can_fire = blocked in ("none", "saturated")
+                self.assertEqual(result.fired, can_fire)
+                self.assertTrue(
+                    any(action in ("LAUNCH", "TACTICAL_LAUNCH")
+                        for action in result.actions) == can_fire)
+                if blocked == "saturated":
+                    self.assertTrue(result.intercept_predicted)
+
+
+    def test_red_launch_is_blocked_when_target_is_receding(self):
+        doctrine = Doctrine()
+        doctrine.data["launch_decision"]["prohibit_duplicate_engagement"] = False
+        fighter = self.fighter("R_M2", "Red", north=0, heading=math.pi)
+        track = replace(
+            self.track(30000, velocity=(-500, 0, 0)),
+            line_of_sight_ned=np.array([-1., 0, 0]),
+            target_position_ned_m=np.array([-30000., 0., self.trim["state"][8]]))
+        assessment = LaunchAssessment(1, 1, 1, 50000, True)
+        with patch("decision.evaluate_launch_condition", return_value=assessment) as scorer:
+            result = FighterDecision(doctrine, initial_state="ATTACK").update(
+                fighter, [track], [], 0)
+        self.assertFalse(result.fired)
+        self.assertEqual(scorer.call_count, 1)
+
+    def test_interceptable_salvo_bypasses_tracking_saturation(self):
+        fighter = self.fighter()
+        engine = FighterDecision(self.doctrine, initial_state="ATTACK")
+        track = self.track(45000)
+        missiles = [
+            SimpleNamespace(active=True, launcher_id=f"B{index}", target_id="R1",
+                            launcher_side="Blue")
+            for index in range(2, 5)
+        ]
+        assessment = LaunchAssessment(0, 0, 0, 0, False)
+        with patch("decision.evaluate_launch_condition", return_value=assessment), \
+                patch("decision.predict_intercept", return_value=True):
+            result = engine.update(
+                fighter, [track], missiles, 0.,
+                guidance_provider=lambda *_: fighter.identifier)
+        self.assertTrue(result.fired)
+        self.assertTrue(result.intercept_predicted)
+        self.assertEqual(fighter.launcher.remaining, 5)
+
+
 
     def test_tactical_payload_labels_do_not_reset_control_anchor(self):
         fighter = self.fighter()

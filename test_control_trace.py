@@ -329,14 +329,15 @@ class ControlTraceTests(unittest.TestCase):
         stream = io.StringIO()
         trace = DecisionTrace(stream)
         self.assertIn("rule=R038", trace.record(0, fighter, decision))
-        self.assertIsNone(trace.record(.5, fighter, decision))
+        self.assertIsNone(trace.record(65.5, fighter, decision))
         fighter.assigned_target_id = "R2"
         fighter.guidance_missile_ids = ()
         decision.rule_id = None
         decision.matched_rule_ids = ()
-        self.assertIn("rule=UNMATCHED", trace.record(1, fighter, decision))
+        self.assertIn("rule=UNMATCHED", trace.record(125, fighter, decision))
         rows = list(csv.DictReader(io.StringIO(stream.getvalue())))
         self.assertEqual(len(rows), 3)
+        self.assertEqual([row["time_mmss"] for row in rows], ["00:00", "01:05", "02:05"])
         self.assertEqual(rows[0]["matched_rules"], "R038;R016")
         self.assertEqual(rows[0]["previous_actions"], "TRACK")
         self.assertEqual(rows[0]["actions"], "OFFSET_RIGHT_30")

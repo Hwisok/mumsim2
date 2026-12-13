@@ -7,7 +7,9 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from combat import RadarTrack, aircraft_kinematics, evaluate_launch_condition, predict_intercept
+from combat import (
+    RadarTrack, aircraft_kinematics, evaluate_launch_condition, predict_intercept,
+)
 from allocation import TeamAllocator, fuel_above_bingo
 from control import missile_warning_contacts
 from f16_tables import F16Tables
@@ -64,7 +66,7 @@ class Doctrine:
 
     def matching_rules(self, state, role, events, conditions, side=None):
         candidates = []
-        for order, rule in enumerate(self.rules):
+        for rule in self.rules:
             allowed_side = rule.get("side")
             if allowed_side and side not in (
                     [allowed_side] if isinstance(allowed_side, str) else allowed_side):
@@ -79,11 +81,8 @@ class Doctrine:
             if allowed_role and allowed_role not in role.upper():
                 continue
             if matches(rule.get("when"), events, conditions):
-                arbitration = self.data["rule_arbitration"]
-                priority = arbitration.get("rule_priority", {}).get(
-                    rule["id"], arbitration["state_priority"].get(rule["next_state"], 0))
-                candidates.append(((priority, specificity(rule.get("when")), -order), rule))
-        return [rule for _, rule in sorted(candidates, key=lambda item: item[0], reverse=True)]
+                candidates.append((allowed_role is not None, -specificity(rule.get("when")), rule))
+        return [rule for _, _, rule in sorted(candidates, key=lambda item: item[:2])]
 
     def select_rule(self, state, role, events, conditions, side=None):
         candidates = self.matching_rules(state, role, events, conditions, side)
@@ -352,6 +351,19 @@ class FighterDecision:
                     "tactical_launch_exception",
                     self.doctrine.defaults.get("tactical_launch_exception", False)):
                 return False
+            if policy.get("require_target_closing", False):
+                if combat_track is None:
+                    return False
+                own = aircraft_kinematics(fighter.identifier, fighter.state)
+                relative_position = combat_track.target_position_ned_m - own.position_ned_m
+                distance = float(np.linalg.norm(relative_position))
+                if distance <= 1e-9:
+                    return False
+                relative_velocity = (
+                    combat_track.target_velocity_ned_mps - own.velocity_ned_mps)
+                range_rate = float(np.dot(relative_velocity, relative_position / distance))
+                if range_rate >= 0.0:
+                    return False
             return True
 
         def fire(score, tactical=False):
@@ -360,23 +372,43 @@ class FighterDecision:
                 return None
             if not fuel_above_bingo(fighter, self.doctrine.data["simulation"]["fuel_bingo_lb"]):
                 return None
-            if (combat_track is not None and
-                    self.doctrine.data["launch_decision"]["prohibit_duplicate_engagement"] and
-                    any(m.active and m.target_id == combat_track.target_id and
-                        (getattr(m, "launcher_side", None) == fighter.side or
-                         (getattr(m, "launcher_side", None) is None and
-                          (m.launcher_id == fighter.identifier or
-                           m.launcher_id in fighter.team_member_ids)))
-                        for m in missiles)):
-                return None
-            if not fighter.launcher.can_launch(time_s, combat_track, score):
+            duplicate_engagement = (
+                combat_track is not None and
+                any(m.active and m.target_id == combat_track.target_id and
+                    (getattr(m, "launcher_side", None) == fighter.side or
+                     (getattr(m, "launcher_side", None) is None and
+                      (m.launcher_id == fighter.identifier or
+                       m.launcher_id in fighter.team_member_ids)))
+                    for m in missiles)
+            )
+            duplicate_blocked = (
+                duplicate_engagement and
+                self.doctrine.data["launch_decision"]["prohibit_duplicate_engagement"])
+            if not fighter.launcher.can_launch(
+                    time_s, combat_track, replace(score, is_authorized=True)):
                 return None
             launcher = aircraft_kinematics(fighter.identifier, fighter.state)
-            if not tactical:
-                intercept_predicted = predict_intercept(
-                    launcher, combat_track, high_lob=fighter.launcher.high_lob_enabled)
-                if not intercept_predicted:
+            needs_intercept_check = (
+                not tactical or not score.is_authorized or
+                duplicate_blocked
+            )
+            if needs_intercept_check:
+                intercept_predicted = bool(
+                    combat_track is not None and predict_intercept(
+                        launcher, combat_track,
+                        high_lob=fighter.launcher.high_lob_enabled))
+            if not tactical and not intercept_predicted:
+                return None
+            if duplicate_blocked and not intercept_predicted:
+                return None
+            if not score.is_authorized:
+                if (not intercept_predicted or
+                        not (duplicate_blocked or tracking > 2)):
                     return None
+                # Do not let salvo saturation reject an otherwise viable intercept.
+                score = replace(score, is_authorized=True)
+            if not fighter.launcher.can_launch(time_s, combat_track, score):
+                return None
             if guidance_provider is None:
                 allocator = TeamAllocator(self.doctrine)
                 provider = allocator.launch_provider(
