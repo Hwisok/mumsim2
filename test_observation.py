@@ -257,8 +257,73 @@ class ObservationTests(unittest.TestCase):
         _, _, conditions = engine.observe(fighter, [track], [], 0.)
         self.assertIn("OFFENSIVE_POSTURE", conditions)
         self.assertIn("DEFENSIVE_POSTURE", conditions)
-        self.assertIn("TAIL_CHASE", conditions)
+        self.assertNotIn("TAIL_CHASE", conditions)
         self.assertEqual(fighter.maneuver_target_id, "C")
+
+    def test_posture_uses_assigned_target_not_guidance_target(self):
+        fighter = self.fighter("B1", "Blue")
+        fighter.assignment_enabled = True
+        fighter.assigned_target_id = "R1"
+        fighter.guidance_target_id = "R2"
+        own = aircraft_kinematics(fighter.identifier, fighter.state)
+        position = own.position_ned_m + np.array([30000., 0., 0.])
+        engine = FighterDecision(Doctrine(), "ATTACK")
+        for velocity, offensive, tail_chase in (
+                ([250., 0., 0.], True, False),
+                ([math.cos(math.radians(89.9)), math.sin(math.radians(89.9)), 0.], True, False),
+                ([0., 250., 0.], False, True),
+                ([math.cos(math.radians(90.1)), math.sin(math.radians(90.1)), 0.], False, True),
+                ([-250., 0., 0.], False, True),
+                ([0., 0., 0.], False, False)):
+            with self.subTest(velocity=velocity):
+                assigned = EnemyAircraftState("R1", position, np.array(velocity), "awacs", 0.)
+                guidance = RadarTrack("R2", 30000., np.array([1., 0., 0.]),
+                                      position, np.array([250., 0., 0.]), 0., 0.)
+                fighter.observation = SimpleNamespace(
+                    own=own, sef=(assigned,), sff=(), sfm=(), sem=(), rwr_lock_alert=False)
+                track, _, conditions = engine.observe(fighter, [guidance], [], 0.)
+                self.assertEqual(track.target_id, "R2")
+                self.assertEqual("OFFENSIVE_POSTURE" in conditions, offensive)
+                self.assertEqual("TAIL_CHASE" in conditions, tail_chase)
+
+        fighter.assigned_target_id = "unknown"
+        _, _, conditions = engine.observe(fighter, [guidance], [], 0.)
+        self.assertNotIn("OFFENSIVE_POSTURE", conditions)
+        self.assertNotIn("TAIL_CHASE", conditions)
+
+    def test_defensive_posture_uses_enemy_ata_or_rwr_not_mws(self):
+        fighter = self.fighter("B1", "Blue")
+        own = aircraft_kinematics(fighter.identifier, fighter.state)
+        engine = FighterDecision(Doctrine(), "ATTACK")
+        position = own.position_ned_m + np.array([30000., 0., 0.])
+        for angle, expected in ((0., True), (59.9, True), (60., False), (60.1, False),
+                                (180., False)):
+            with self.subTest(angle=angle):
+                radians = math.radians(angle)
+                velocity = 250 * np.array([-math.cos(radians), math.sin(radians), 0.])
+                enemy = EnemyAircraftState("R1", position, velocity, "awacs", 0.)
+                fighter.observation = SimpleNamespace(
+                    own=own, sef=(enemy,), sff=(), sfm=(), sem=(), rwr_lock_alert=False)
+                _, _, conditions = engine.observe(fighter, [], [], 0.)
+                self.assertEqual("DEFENSIVE_POSTURE" in conditions, expected)
+                self.assertEqual(fighter.maneuver_target_id, "R1" if expected else None)
+
+        fighter.observation = SimpleNamespace(
+            own=own, sef=(), sff=(), sfm=(),
+            sem=(MissileWarning("M1", 1000., 0., 0.),), rwr_lock_alert=False)
+        _, _, conditions = engine.observe(fighter, [], [], 0.)
+        self.assertNotIn("DEFENSIVE_POSTURE", conditions)
+        fighter.observation.rwr_lock_alert = True
+        _, events, conditions = engine.observe(fighter, [], [], 1.)
+        self.assertIn("RWR_LOCK_WARNING", events)
+        self.assertIn("DEFENSIVE_POSTURE", conditions)
+        self.assertIsNone(fighter.maneuver_target_id)
+        fighter.observation.rwr_lock_alert = False
+        track = RadarTrack("R1", 30000., np.array([1., 0., 0.]),
+                           position, np.array([-250., 0., 0.]), 0., 0.)
+        _, _, conditions = engine.observe(fighter, [track], [], 2.)
+        self.assertIn("DEFENSIVE_POSTURE", conditions)
+        self.assertEqual(fighter.maneuver_target_id, "R1")
 
     def test_offsets_and_180_turn_choose_direction_away_from_nearest_enemy(self):
         fighter = self.fighter("B1", "Blue")

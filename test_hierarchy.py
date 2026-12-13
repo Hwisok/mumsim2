@@ -1,5 +1,6 @@
 import math
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -105,10 +106,14 @@ class HierarchyTests(unittest.TestCase):
         fighter = self.fighter(role="F-16 UAV")
         self.doctrine.data["launch_decision"]["side_policies"]["Blue"][
             "tactical_launch_exception"] = True
+        fighter.awacs_estimates["R2"] = (
+            np.array([100000., 0., fighter.state[8]]), np.array([-250., 0., 0.]))
+        track = replace(self.track(fighter, north=30000),
+                        target_velocity_ned_mps=np.array([10., 0., 0.]))
         engine = FighterDecision(self.doctrine)
         engine.state = "ATTACK"
         with patch.object(fighter.launcher, "try_launch", return_value=None) as launch:
-            result = engine.update(fighter, [self.track(fighter, north=30000)], [], 0)
+            result = engine.update(fighter, [track], [], 0)
         self.assertEqual(launch.call_count, 2)
         self.assertEqual(result.rule_id, "R047")
         self.assertEqual(result.actions, ("TRACK",))
@@ -146,16 +151,15 @@ class HierarchyTests(unittest.TestCase):
         fighter.rwr.lock_alert = False
         unmatched = engine.update(fighter, [self.track(fighter, north=52500)], [], 90)
         self.assertIn("LONG_RWR_WARNING", unmatched.events)
-        self.assertIsNone(unmatched.rule_id)
-        self.assertEqual(unmatched.matched_rule_ids, ())
-        self.assertEqual(unmatched.actions, first.actions)
+        self.assertEqual(unmatched.rule_id, "R014")
+        self.assertNotEqual(first.actions, unmatched.actions)
         for state, rule in (("ATTACK", "R013"), ("DEFENSIVE_ATTACK", "R016")):
             engine.state = state
             fighter.launcher.remaining = 0
             result = engine.update(fighter, [self.track(fighter)], [], engine.next_update_s)
             self.assertEqual(result.rule_id, rule)
             self.assertEqual(result.state, "AUXILIARY")
-            self.assertEqual(result.actions, first.actions)
+            self.assertEqual(result.actions, unmatched.actions)
             self.assertEqual(result.previous_state, state)
         fighter.enemy_elimination_confirmed = True
         result = engine.update(fighter, [], [], engine.next_update_s)
@@ -322,8 +326,8 @@ class HierarchyTests(unittest.TestCase):
                 self.assertTrue(np.isfinite(fighter.state).all())
                 self.assertAlmostEqual(float(np.linalg.norm(fighter.state[9:13])), 1.)
         self.assertIn("R012", seen)
-        self.assertIn("R041", seen)
-        self.assertIn("R058", seen)
+        self.assertIn("R042", seen)
+        self.assertIn("R060", seen)
 
     def test_best_sensor_guidance_grouping_handover_and_terminal(self):
         self.doctrine.data["guidance_assignment"]["support_multiple_missiles"] = True

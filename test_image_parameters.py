@@ -64,13 +64,14 @@ class ImageParameterTests(unittest.TestCase):
         fighters = build_scenario(self.trim, self.doctrine)
         blue = [f for f in fighters if f.side == "Blue"]
         red = [f for f in fighters if f.side == "Red"]
-        self.assertEqual((len(blue), len(red)), (2, 1))
+        self.assertEqual((len(blue), len(red)), (2, 2))
         self.assertEqual([fighter.identifier for fighter in blue], ["B_U1", "B_M"])
-        self.assertEqual([fighter.identifier for fighter in red], ["R_M"])
+        self.assertEqual([fighter.identifier for fighter in red], ["R_M1", "R_M2"])
         self.assertEqual(sum("MAV" in f.role for f in blue), 1)
         self.assertEqual(sum("UAV" in f.role for f in blue), 1)
-        self.assertEqual(sum("MAV" in f.role for f in red), 1)
-        self.assertEqual((blue[0].initial_state, red[0].initial_state), ("CRUISE", "ATTACK"))
+        self.assertEqual(sum("MAV" in f.role for f in red), 2)
+        self.assertEqual(blue[0].initial_state, "CRUISE")
+        self.assertTrue(all(f.initial_state == "ATTACK" for f in red))
         blue_center = np.mean([fighter.state[6:9] for fighter in blue], axis=0)
         red_center = np.mean([fighter.state[6:9] for fighter in red], axis=0)
         self.assertAlmostEqual(np.linalg.norm(red_center - blue_center), 150000)

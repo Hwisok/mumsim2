@@ -151,6 +151,10 @@ class FighterDecision:
         self.long_rwr_event_time_s = None
         self.last_threat_s = None
         self.terminal_since_s = None
+        self.safety_assessment_complete = False
+        self.evade_maneuver_action = None
+        self.evade_maneuver_started_s = None
+        self.evade_failure_emitted = False
         self.last_decision = None
         self.previous_actions = ("FLY_STRAIGHT",)
 
@@ -247,19 +251,25 @@ class FighterDecision:
         if terminal:
             events.add("ENEMY_MISSILE_TERMINAL")
             self.last_threat_s = time_s
+            self.safety_assessment_complete = False
             if self.terminal_since_s is None:
                 self.terminal_since_s = time_s
             threat_duration = time_s - self.terminal_since_s
             if threat_duration >= defaults["post_threat_safety_s"]:
                 conditions.add("SAFETY_TIME_ACTIVE")
-            if threat_duration >= defaults["evade_failure_duration_s"]:
-                events.add("EVADE_FAILURE")
         elif self.last_threat_s is not None:
             self.terminal_since_s = None
             if time_s - self.last_threat_s < defaults["post_threat_safety_s"]:
                 conditions.add("SAFETY_TIME_ACTIVE")
-            else:
+            elif not self.safety_assessment_complete:
                 events.update(("SAFETY_ASSESSMENT_COMPLETE", "EVADE_SUCCESS"))
+                self.safety_assessment_complete = True
+        if (self.evade_maneuver_started_s is not None
+                and not self.evade_failure_emitted
+                and time_s - self.evade_maneuver_started_s
+                >= defaults["evade_failure_duration_s"]):
+            events.add("EVADE_FAILURE")
+            self.evade_failure_emitted = True
         if guidance:
             events.add("GUIDANCE_TASK_ASSIGNED")
         altitude = -fighter.state[8]
@@ -284,28 +294,41 @@ class FighterDecision:
             )
         for identifier, (position, velocity) in posture_contacts.items():
             relative_position = position - own.position_ned_m
-            aspect = aspect_deg(velocity, relative_position)
-            if defaults["defensive_aspect_min_deg"] <= aspect <= defaults["defensive_aspect_max_deg"]:
+            if np.linalg.norm(velocity) < 1e-9 or np.linalg.norm(relative_position) < 1e-9:
+                continue
+            antenna_train = aspect_deg(velocity, -relative_position)
+            limit = defaults["defensive_antenna_train_limit_deg"]
+            if antenna_train < limit and not math.isclose(
+                    antenna_train, limit, rel_tol=0.0, abs_tol=1e-10):
                 defensive_contacts.append((
-                    aspect, float(np.linalg.norm(relative_position)), identifier,
-                    position, velocity,
+                    antenna_train, float(np.linalg.norm(relative_position)), identifier,
                 ))
         fighter.maneuver_target_id = (
-            min(defensive_contacts, key=lambda item: (-item[0], item[1], item[2]))[2]
+            min(defensive_contacts)[2]
             if defensive_contacts else None
         )
         if track:
             distance = track.range_m
             conditions.add(range_phase(distance, self.state, fighter.role, defaults))
-            if aspect_deg(own.forward_ned, track.line_of_sight_ned) < defaults["offensive_aspect_deg"]:
-                conditions.add("OFFENSIVE_POSTURE")
-            track_aspect = aspect_deg(
-                track.target_velocity_ned_mps,
-                track.target_position_ned_m - own.position_ned_m,
-            )
-            if track_aspect < defaults["tail_chase_aspect_deg"]:
-                conditions.add("TAIL_CHASE")
-        if defensive_contacts:
+        assigned_id = getattr(fighter, "assigned_target_id", None)
+        if assigned_id is not None:
+            posture_target = posture_contacts.get(assigned_id)
+        elif not getattr(fighter, "assignment_enabled", False) and track:
+            posture_target = (track.target_position_ned_m, track.target_velocity_ned_mps)
+        else:
+            posture_target = None
+        if posture_target is not None:
+            position, velocity = posture_target
+            relative_position = position - own.position_ned_m
+            if np.linalg.norm(velocity) >= 1e-9 and np.linalg.norm(relative_position) >= 1e-9:
+                track_aspect = aspect_deg(velocity, relative_position)
+                boundary = defaults["posture_aspect_boundary_deg"]
+                if track_aspect < boundary and not math.isclose(
+                        track_aspect, boundary, rel_tol=0.0, abs_tol=1e-10):
+                    conditions.add("OFFENSIVE_POSTURE")
+                else:
+                    conditions.add("TAIL_CHASE")
+        if defensive_contacts or rwr_lock_alert:
             conditions.add("DEFENSIVE_POSTURE")
         if terminal:
             warning = min(warnings, key=lambda item: item[1])
@@ -502,6 +525,19 @@ class FighterDecision:
             actions += action_list(branch[key], choose)
         movement = tuple(a for a in actions if a not in ("LAUNCH", "LAUNCH_OPTIONAL")) or previous_actions
         self.previous_actions = movement
+        evade_maneuver = next(
+            (action for action in movement if action in (
+                "MISSILE_BREAK_RIGHT", "MISSILE_BREAK_LEFT", "TURN_AGAINST_MISSILE")),
+            None,
+        )
+        if evade_maneuver is None:
+            self.evade_maneuver_action = None
+            self.evade_maneuver_started_s = None
+            self.evade_failure_emitted = False
+        elif evade_maneuver != self.evade_maneuver_action:
+            self.evade_maneuver_action = evade_maneuver
+            self.evade_maneuver_started_s = time_s
+            self.evade_failure_emitted = False
         launch_action = "TACTICAL_LAUNCH" if tactical_launched else "LAUNCH"
         actions = ((launch_action,) if launched is not None else ()) + movement
         self.state = next_state
