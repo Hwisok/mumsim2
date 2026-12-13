@@ -206,7 +206,7 @@ class ControlTraceTests(unittest.TestCase):
                            (position - fighter.state[6:9]) / np.linalg.norm(position - fighter.state[6:9]),
                            position, np.array([-250., 0., 0.]), 0., 0.)
         result = engine.update(fighter, [track], [], 101.)
-        self.assertEqual(result.rule_id, "R041")
+        self.assertEqual(result.rule_id, "R042")
         apply_actions(fighter, result.actions, [track], self.trim, engine.doctrine.defaults)
         fighter.state[9:13] = Rotation.from_euler(
             "ZYX", [34., 0., 45.], degrees=True

@@ -38,11 +38,9 @@ simulator_defaults:
   maximum_speed_mps: 450
   rwr_quiet_interval_s: 90
   post_threat_safety_s: 10
-  evade_failure_duration_s: 18
-  offensive_aspect_deg: 90
-  defensive_aspect_min_deg: 120
-  defensive_aspect_max_deg: 180
-  tail_chase_aspect_deg: 60
+  evade_failure_duration_s: 15
+  posture_aspect_boundary_deg: 90
+  defensive_antenna_train_limit_deg: 60
   missile_aspect_limit_deg: 145
   altitude_step_m: 1000
   speed_step_mps: 50
@@ -65,9 +63,9 @@ simulation:
   # Initial fuel is an assumption; see f16_tables.py for the fuel-flow model.
   initial_fuel_lb: 7000
   blue_count: 2
-  red_count: 1
+  red_count: 2
   blue_roles: [UAV, MAV]
-  red_roles: [MAV]
+  red_roles: [MAV, MAV]
   blue_initial_state: CRUISE
   red_initial_state: ATTACK
   awacs_position_sigma_m: 200
@@ -524,25 +522,16 @@ rules:
 
   next_state: CRUISE
 
-# Simulator search behavior: close on an AWACS cue before FCR acquisition.
-- id: R008A
-  state: CRUISE
-  when:
-    all:
-      - event: AWACS_DETECTS_ENEMY
-      - not_event: FCR_DETECTS_ENEMY
-  action: [TRACK]
-  next_state: CRUISE
-
 - id: R009
 
   state: CRUISE
 
   when:
 
-    all:
+    any:
 
       - event: AWACS_DETECTS_ENEMY
+      - event: FCR_DETECTS_ENEMY
 
   action:
 
@@ -612,7 +601,7 @@ rules:
 
       - event: LONG_RWR_WARNING
 
-      - event: ALL_ENEMIES_DESTROYED
+      - not_event: ALL_ENEMIES_DESTROYED
 
   action:
 
@@ -636,7 +625,7 @@ rules:
 
     - TRACK
 
-  next_state: ATTACK
+  next_state: DEFENSIVE_ATTACK
 
 - id: R016
 
@@ -658,15 +647,13 @@ rules:
 
     all:
 
-      - not_event: GUIDANCE_TASK_ASSIGNED
+      - event: GUIDANCE_TASK_ASSIGNED
 
-      - not_event: ALL_ENEMIES_DESTROYED
-
-      - not_condition: AUXILIARY_CONDITION
+      - not_condition: DEFENSIVE_POSTURE
 
   action:
 
-    - RTB
+    - TRACK
 
   next_state: AUXILIARY
 
@@ -680,35 +667,11 @@ rules:
 
       - event: GUIDANCE_TASK_ASSIGNED
 
-      - not_condition: AUXILIARY_CONDITION
+      - condition: DEFENSIVE_POSTURE
 
   action:
 
-    choose_one:
-
-      - OFFSET_RIGHT_45
-
-      - OFFSET_LEFT_45
-
-  next_state: AUXILIARY
-
-- id: R019
-
-  state: AUXILIARY
-
-  when:
-
-    all:
-
-      - event: GUIDANCE_TASK_ASSIGNED
-
-      - condition: BEYOND_PHASE_1
-
-      - condition: AUXILIARY_CONDITION
-
-  action:
-
-    - TRACK
+    - TURN_AGAINST_FIGHTER
 
   next_state: AUXILIARY
 
@@ -724,10 +687,6 @@ rules:
 
       - event: SAFETY_ASSESSMENT_COMPLETE
 
-  action:
-
-    - LAUNCH_OPTIONAL
-
   next_state: ATTACK
 
 - id: R021
@@ -741,15 +700,6 @@ rules:
       - event: ENEMY_MISSILE_TERMINAL
 
       - not_event: EVADE_FAILURE
-
-      - not_condition: SAFETY_TIME_ACTIVE
-
-      - condition: MINIMUM_DISTANCE
-
-  decision:
-    choose_one:
-      - TACTICAL_LAUNCH
-      - NO_TACTICAL_LAUNCH
 
   action:
 
@@ -779,31 +729,6 @@ rules:
 
   next_state: EVADE
 
-- id: R023
-
-  state: EVADE
-
-  when:
-
-    all:
-
-      - event: ENEMY_MISSILE_TERMINAL
-
-      - not_event: EVADE_FAILURE
-
-      - not_condition: SAFETY_TIME_ACTIVE
-
-      - not_condition: MINIMUM_DISTANCE
-
-  action:
-
-    choose_one:
-
-      - MISSILE_BREAK_RIGHT
-      - MISSILE_BREAK_LEFT
-
-  next_state: EVADE
-
 - id: R024
 
   state: EVADE
@@ -814,43 +739,13 @@ rules:
 
       - event: EVADE_FAILURE
 
-      - not_event: ALL_ENEMIES_DESTROYED
-
   action:
 
     - TURN_AGAINST_MISSILE
 
   next_state: DEFENSE
 
-- id: R025
-
-  state: EVADE
-
-  when:
-
-    all:
-
-      - event: ENEMY_MISSILE_TERMINAL
-
-      - condition: SAFETY_TIME_ACTIVE
-
-      - not_event: EVADE_FAILURE
-
-      - not_event: ALTITUDE_TOO_LOW
-
-      - not_event: ALTITUDE_TOO_HIGH
-
-      - not_event: SPEED_TOO_LOW
-
-      - not_event: FUEL_TOO_LOW
-
-  action:
-
-    - TURN_AGAINST_MISSILE
-
-  next_state: DEFENSE
-
-- id: R026
+- id: R027
 
   state: DEFENSE
 
@@ -864,24 +759,6 @@ rules:
 
   next_state: ATTACK
 
-- id: R027
-
-  state: DEFENSE
-
-  when:
-
-    all:
-
-      - event: ENEMY_MISSILE_TERMINAL
-
-      - condition: MINIMUM_DISTANCE
-
-  action:
-
-    - TURN_AGAINST_MISSILE
-
-  next_state: ATTACK
-
 - id: R028
 
   state: DEFENSE
@@ -891,13 +768,6 @@ rules:
     all:
 
       - event: ENEMY_MISSILE_TERMINAL
-
-      - not_condition: MINIMUM_DISTANCE
-
-  decision:
-    choose_one:
-      - TACTICAL_LAUNCH
-      - NO_TACTICAL_LAUNCH
 
   action:
 
@@ -920,24 +790,6 @@ rules:
   action:
 
     - FLY_STRAIGHT
-
-  next_state: DEFENSE
-
-- id: R030
-
-  state: DEFENSE
-
-  when:
-
-    all:
-
-      - event: ENEMY_MISSILE_TERMINAL
-
-      - not_condition: MINIMUM_DISTANCE
-
-  action:
-
-    - TURN_AGAINST_MISSILE
 
   next_state: DEFENSE
 
@@ -971,7 +823,9 @@ rules:
 
     all:
 
-      - not_condition: OFFENSIVE_POSTURE
+      - condition: DEFENSIVE_POSTURE
+
+      - condition: TAIL_CHASE
 
       - condition: PHASE_3_4
 
@@ -1048,12 +902,6 @@ rules:
 
     all:
 
-      - condition: OFFENSIVE_POSTURE
-
-      - not_condition: DEFENSIVE_POSTURE
-
-      - not_condition: TAIL_CHASE
-
       - condition: PHASE_3_4
 
   decision:
@@ -1063,7 +911,11 @@ rules:
 
   action:
 
-    - TURN_AGAINST_FIGHTER
+    choose_one:
+
+      - OFFSET_RIGHT_45
+
+      - OFFSET_LEFT_45
 
   next_state: ATTACK
 
@@ -1287,8 +1139,6 @@ rules:
           - condition: PHASE_3_4
 
           - condition: MINIMUM_DISTANCE
-
-      - condition: AUXILIARY_CONDITION
 
   action:
 
