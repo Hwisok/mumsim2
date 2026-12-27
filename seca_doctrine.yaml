@@ -62,10 +62,10 @@ simulation:
   fuel_bingo_lb: 1000
   # Initial fuel is an assumption; see f16_tables.py for the fuel-flow model.
   initial_fuel_lb: 7000
-  blue_count: 2
-  red_count: 2
-  blue_roles: [UAV, MAV]
-  red_roles: [MAV, MAV]
+  blue_count: 1
+  red_count: 1
+  blue_roles: [MAV]
+  red_roles: [MAV]
   blue_initial_state: CRUISE
   red_initial_state: ATTACK
   awacs_position_sigma_m: 200

@@ -88,8 +88,8 @@ CSV의 `time_mmss`는 경과 시간을 `MM:SS` 형식으로 기록합니다.
 필요한 거리 판단은 ATTACK/AUXILIARY 구간을 사용합니다.
 기존의 80/60/20/5km 공통 경계는 제거했습니다.
 
-- 전장 표기 크기 300×100km, **편대 중심 간 초기 거리 150km**,
-Blue 2대(1 MAV + 1 UAV), Red 2 MAV, 최대 시간 900초.
+- 전장 표기 크기 300×100km, **양측 기체 간 초기 거리 150km**,
+Blue MAV 1대, Red MAV 1대, 최대 시간 900초.
 Blue의 목표는 남쪽 Blue 기지를 DCA로 방어하는 것이며, Red의 목표는 OCA를 수행해
 살아 있는 Red 기체 한 대 이상을 Blue 기지 중심의 10km 이내에 도달시키는 것입니다
 (`red_base_arrival_radius_m`). Red가 반경 안에 도달하면 Red 목표 달성으로 끝나고,
@@ -101,9 +101,9 @@ Blue는 남쪽에서 CRUISE/DCA 경계방어로 시작하고, Red는 북쪽에�
   `red_base_position_ne_m` = 북쪽 +150km, 동쪽 0km입니다. 각 편대 기체는
   공통 기지를 향하며, 기지 1m 이내에서는 Blue는 남쪽, Red는 북쪽을 향합니다.
   이는 경유점이지 착륙·급유 모델은 아닙니다.
-- Tacview 기체 형태는 Blue MAV `F-16`, Blue UAV `B-2`, Red MAV `MiG-29`이며,
-CallSign은 각각 `B-MAV`, `B-U1`, `R-M1`, `R-M2`로 표시합니다.
-시뮬레이션 내부 ID는 `B_M`, `B_U1`, `R_M1`, `R_M2`입니다.
+- 기본 시나리오의 Tacview 기체 형태는 Blue MAV `F-16`, Red MAV `MiG-29`이며,
+CallSign은 각각 `B-MAV`, `R-M`으로 표시합니다.
+시뮬레이션 내부 ID는 `B_M`, `R_M`입니다.
 미사일은 발사 기체 ID와 발사 순번(예: `R_M_1`)으로 표시합니다.
 명중 또는 충돌로 격추된 기체와 비활성 미사일은 해당 프레임에서 제거합니다.
 - Tacview `Display Radar Locks`를 켜면 각 생존 기체의 모델상 hard lock 표적까지
