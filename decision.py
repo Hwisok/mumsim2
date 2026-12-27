@@ -8,7 +8,8 @@ import numpy as np
 import yaml
 
 from combat import (
-    RadarTrack, aircraft_kinematics, evaluate_launch_condition, predict_intercept,
+    AmraamLauncher, RadarTrack, aircraft_kinematics, evaluate_launch_condition,
+    predict_intercept,
 )
 from allocation import TeamAllocator, fuel_above_bingo
 from control import missile_warning_contacts
@@ -16,10 +17,75 @@ from f16_tables import F16Tables
 from geometry import choose_turn, engagement_angles
 
 
+EVENT_CODE_NAMES = {
+    "e0": "FCR_ILLUMINATES_ENEMY",
+    "e1": "ILLUMINATED_BY_ENEMY",
+    "e2": "LOCKED_BY_ENEMY",
+    "e3": "ATTACKED_BY_SR_MISSILE",
+    "e4": "ATTACKED_BY_MR_MISSILE",
+    "e5": "MR_MISSILE_IN_MIDCOURSE_GUIDANCE",
+    "e6": "MR_MISSILE_IN_TERMINAL_GUIDANCE",
+    "e7": "DISTANCE_TO_ENEMY_LT_Dm",
+    "e8": "DISTANCE_TO_ENEMY_LT_Df",
+    "e9": "ENEMY_DESTROYED",
+    "e10": "F_POLE_ENDING",
+}
+
+ACTION_CODE_NAMES = {
+    "a0": "TRACK_ENEMY",
+    "a1": "U_TURN",
+    "a2": "F_POLE",
+    "a3": "TURN_90",
+}
+
+
+def event_expression_matches(expression, events):
+    """Evaluate simple SECA event expressions containing and/or/not."""
+    if expression is None:
+        return True
+    if not isinstance(expression, str):
+        return False
+    text = expression.strip()
+    if not text:
+        return True
+    lowered = text.lower()
+    if lowered in ("any", "*"):
+        return True
+    if lowered in ("none", "not any"):
+        return not events
+
+    active = set(events)
+    active.update(EVENT_CODE_NAMES.get(code, code) for code in (
+        code for code in EVENT_CODE_NAMES if code in active))
+    active.update(EVENT_CODE_NAMES[code] for code in (
+        code for code in EVENT_CODE_NAMES if EVENT_CODE_NAMES[code] in active))
+
+    def replace_token(match):
+        token = match.group(0)
+        key = token.lower()
+        if key in ("and", "or", "not"):
+            return key
+        name = EVENT_CODE_NAMES.get(key, token)
+        return "1" if name in active or key in active or token in active else "0"
+
+    import re
+    if not re.fullmatch(r"[\w\s()]+", text.replace(".", "_")):
+        return False
+    boolean_text = re.sub(r"[A-Za-z_][A-Za-z0-9_.]*|\d+", replace_token, text)
+    if not boolean_text.strip():
+        return False
+    try:
+        return bool(eval(boolean_text, {"__builtins__": {}}, {}))
+    except (SyntaxError, NameError):
+        return False
+
+
 def matches(expression, events, conditions):
     """Evaluate the doctrine's recursive boolean expression vocabulary."""
     if not expression:
         return True
+    if isinstance(expression, str):
+        return event_expression_matches(expression, events)
     tests = []
     for key, value in expression.items():
         if key in ("all", "any"):
@@ -34,6 +100,8 @@ def matches(expression, events, conditions):
 
 
 def specificity(expression):
+    if isinstance(expression, str):
+        return 2 if expression.lower() not in ("any", "none") else 1
     return sum(
         sum(specificity(child) for child in value) if key in ("all", "any") else 1
         for key, value in (expression or {}).items()
@@ -44,6 +112,10 @@ def action_list(spec, choose=None):
     if not spec:
         return []
     if isinstance(spec, str):
+        if spec.upper() in ("NONE", "NOTHING"):
+            return []
+        if spec.lower() in ACTION_CODE_NAMES:
+            spec = ACTION_CODE_NAMES[spec.lower()]
         return [spec]
     if isinstance(spec, list):
         return [action for child in spec for action in action_list(child, choose)]
@@ -60,11 +132,146 @@ class Doctrine:
         path = Path(path) if path else Path(__file__).with_name("seca_doctrine.yaml")
         with path.open(encoding="utf-8") as source:
             self.data = yaml.safe_load(source)
+        self._normalize_legacy_sections()
+        self.state_code_names = {
+            str(value["code"]).lower(): name
+            for name, value in self.data["states"].items()
+        }
+        self.event_code_names = {
+            str(value["code"]).lower(): name
+            for name, value in self.data["events"].items()
+        }
+        self.action_code_names = {
+            str(value["code"]).lower(): name
+            for name, value in self.data["actions"].items()
+        }
         self.rules = self.data["rules"]
+        for rule in self.rules:
+            state = rule.get("state")
+            if isinstance(state, str) and state.lower() in self.state_code_names:
+                rule["state"] = self.state_code_names[state.lower()]
+            elif isinstance(state, list):
+                rule["state"] = [
+                    self.state_code_names.get(item.lower(), item) for item in state
+                ]
+            next_state = rule.get("next_state")
+            if isinstance(next_state, str):
+                rule["next_state"] = self.state_code_names.get(
+                    next_state.lower(), next_state)
+            action = rule.get("action")
+            if isinstance(action, str):
+                rule["action"] = self.action_code_names.get(action.lower(), action)
         self.defaults = self.data["simulator_defaults"]
-        self.period_s = 1.0 / self.data["global"]["decision_hz"]
+        self.period_s = 1.0 / self.data.get("global", {}).get("decision_hz", 2.0)
+
+    def _normalize_legacy_sections(self):
+        """Fill simulator-only defaults and normalize supplied unit fields."""
+        simulation = self.data.setdefault("simulation", {})
+        nm_to_m = 1852.0
+        ft_to_m = 0.3048
+        if "battlefield_length_m" not in simulation:
+            simulation["battlefield_length_m"] = (
+                float(simulation.get("battlefield_length_NM", 50)) * nm_to_m)
+        if "battlefield_width_m" not in simulation:
+            simulation["battlefield_width_m"] = (
+                float(simulation.get("battlefield_width_NM", 50)) * nm_to_m)
+        if "ground_collision_altitude_m" not in simulation:
+            simulation["ground_collision_altitude_m"] = (
+                float(simulation.get("ground_collision_altitude_ft", 50)) * ft_to_m)
+        if "aircraft_collision_distance_m" not in simulation:
+            simulation["aircraft_collision_distance_m"] = (
+                float(simulation.get("aircraft_collision_distance_ft", 50)) * ft_to_m)
+        initial_state = str(simulation.get("initial_state", "s0")).lower()
+        initial_name = next(
+            (name for name, value in self.data["states"].items()
+             if str(value["code"]).lower() == initial_state),
+            "CRUISE",
+        )
+        simulation.setdefault("blue_initial_state", initial_name)
+        simulation.setdefault("red_initial_state", initial_name)
+        simulation.setdefault("blue_roles", ["MAV"])
+        simulation.setdefault("red_roles", ["MAV"])
+        simulation.setdefault("red_base_arrival_radius_m", 10000.0)
+        simulation.setdefault("awacs_position_sigma_m", 200.0)
+        simulation.setdefault("awacs_velocity_sigma_mach", 0.04)
+        simulation.setdefault("awacs_hz", 0.2)
+        simulation.setdefault("awacs_detection_range_m", {
+            "Blue": float(simulation["battlefield_length_m"]),
+            "Red": float(simulation["battlefield_length_m"]),
+        })
+
+        defaults = {
+            "attack_phase_boundary_m": 45000,
+            "defensive_phase_boundaries_m": [55000, 50000, 45000],
+            "minimum_distance_m": {"MAV": 25000, "UAV": 20000},
+            "minimum_altitude_m": 500,
+            "maximum_altitude_m": 20000,
+            "minimum_speed_mach": 0.25,
+            "minimum_speed_mps": 0,
+            "maximum_speed_mps": 450,
+            "rwr_quiet_interval_s": 90,
+            "post_threat_safety_s": 10,
+            "evade_failure_duration_s": 15,
+            "posture_aspect_boundary_deg": 90,
+            "defensive_antenna_train_limit_deg": 60,
+            "missile_aspect_limit_deg": 145,
+            "altitude_step_m": 1000,
+            "speed_step_mps": 50,
+            "circle_heading_step_deg": 30,
+            "emergency_offset_deg": 90,
+            "missile_break_deg": 90,
+            "turn_prediction_s": 5,
+        }
+        supplied = self.data.get("simulator_defaults", {})
+        defaults.update(supplied)
+        self.data["simulator_defaults"] = defaults
+
+        self.data.setdefault("target_assignment", {
+            "enabled": True,
+            "method": "HUNGARIAN",
+            "reevaluate_hz": 0.2,
+            "hysteresis_s": 10,
+            "constraints": {
+                "max_targets_per_shooter": 1,
+                "max_shooters_per_target": 1,
+            },
+        })
+        self.data.setdefault("guidance_assignment", {
+            "max_weight": 2.5,
+            "enabled": False,
+            "method": "HUNGARIAN",
+            "handover_enabled": True,
+            "launcher_must_guide": False,
+            "best_sensor_priority": True,
+            "support_multiple_missiles": False,
+        })
+        self.data.setdefault("launch_decision", {
+            "model": "VALUE_DISTANCE",
+            "launch_threshold": 0.65,
+            "salvo_threshold": 0.85,
+            "prohibit_duplicate_engagement": True,
+            "automatic": False,
+            "side_policies": {
+                "Blue": {"allowed_states": ["FAST_APPROACH", "OFFENSE"]},
+                "Red": {"allowed_states": ["FAST_APPROACH", "OFFENSE"]},
+            },
+        })
+        global_config = self.data.setdefault("global", {})
+        global_config.setdefault("decision_hz", 2)
+        global_config.setdefault("assignment_hz", 0.2)
+        global_config.setdefault("assignment_hysteresis_s", 10)
+        global_config.setdefault("fuel_bingo_frac",
+                                  simulation["fuel_bingo_lb"] /
+                                  simulation["initial_fuel_lb"])
 
     def matching_rules(self, state, role, events, conditions, side=None):
+        state_aliases = {
+            "ATTACK": "FAST_APPROACH",
+            "DEFENSIVE_ATTACK": "OFFENSE",
+            "AUXILIARY": "SEARCH",
+            "PROTECT": "CRUISE",
+        }
+        state = state_aliases.get(state, state)
         candidates = []
         for rule in self.rules:
             allowed_side = rule.get("side")
@@ -80,8 +287,11 @@ class Doctrine:
                     allowed_role = group_role
             if allowed_role and allowed_role not in role.upper():
                 continue
-            if matches(rule.get("when"), events, conditions):
-                candidates.append((allowed_role is not None, -specificity(rule.get("when")), rule))
+            expression = rule.get("when")
+            if expression is None:
+                expression = rule.get("event")
+            if matches(expression, events, conditions):
+                candidates.append((allowed_role is not None, -specificity(expression), rule))
         return [rule for _, _, rule in sorted(candidates, key=lambda item: item[:2])]
 
     def select_rule(self, state, role, events, conditions, side=None):
@@ -140,9 +350,25 @@ def range_phase(distance, state, role, defaults):
     return "PHASE_3_4" if distance >= minimum else "MINIMUM_DISTANCE"
 
 
+def range_events(distance_m):
+    events = set()
+    if distance_m < AmraamLauncher.launch_range_m:
+        events.add("DISTANCE_TO_ENEMY_LT_Dm")
+    if distance_m < 45000:
+        events.add("DISTANCE_TO_ENEMY_LT_Df")
+    return events
+
+
 class FighterDecision:
     def __init__(self, doctrine=None, initial_state="CRUISE"):
         self.doctrine = doctrine or Doctrine()
+        state_aliases = {
+            "ATTACK": "FAST_APPROACH",
+            "DEFENSIVE_ATTACK": "OFFENSE",
+            "AUXILIARY": "SEARCH",
+            "PROTECT": "CRUISE",
+        }
+        initial_state = state_aliases.get(initial_state, initial_state)
         if initial_state not in self.doctrine.data["states"]:
             raise ValueError(f"Unknown initial doctrine state: {initial_state}")
         self.state = initial_state
@@ -235,10 +461,14 @@ class FighterDecision:
             events.add("AWACS_DETECTS_ENEMY")
         if tracks or any("fcr" in enemy.source for enemy in observed_enemies):
             events.add("FCR_DETECTS_ENEMY")
+            events.add("FCR_ILLUMINATES_ENEMY")
         if fighter.enemy_elimination_confirmed:
             events.add("ALL_ENEMIES_DESTROYED")
+            events.add("ENEMY_DESTROYED")
         if rwr_lock_alert:
             events.add("RWR_LOCK_WARNING")
+            events.add("LOCKED_BY_ENEMY")
+            events.add("ILLUMINATED_BY_ENEMY")
             self.last_rwr_warning_s = time_s
             self.long_rwr_event_time_s = None
         elif self.last_rwr_warning_s is not None:
@@ -250,6 +480,7 @@ class FighterDecision:
         terminal = bool(observation.sem) if observation is not None else bool(fighter.mws.alerts)
         if terminal:
             events.add("ENEMY_MISSILE_TERMINAL")
+            events.add("MR_MISSILE_IN_TERMINAL_GUIDANCE")
             self.last_threat_s = time_s
             self.safety_assessment_complete = False
             if self.terminal_since_s is None:
@@ -264,6 +495,13 @@ class FighterDecision:
             elif not self.safety_assessment_complete:
                 events.update(("SAFETY_ASSESSMENT_COMPLETE", "EVADE_SUCCESS"))
                 self.safety_assessment_complete = True
+        if warnings:
+            nearest_range = min(warnings, key=lambda item: item[1])[1]
+            if nearest_range < 25000:
+                events.add("ATTACKED_BY_SR_MISSILE")
+            else:
+                events.add("ATTACKED_BY_MR_MISSILE")
+                events.add("MR_MISSILE_IN_MIDCOURSE_GUIDANCE")
         if (self.evade_maneuver_started_s is not None
                 and not self.evade_failure_emitted
                 and time_s - self.evade_maneuver_started_s
@@ -310,6 +548,7 @@ class FighterDecision:
         if track:
             distance = track.range_m
             conditions.add(range_phase(distance, self.state, fighter.role, defaults))
+            events.update(range_events(distance))
         assigned_id = getattr(fighter, "assigned_target_id", None)
         if assigned_id is not None:
             posture_target = posture_contacts.get(assigned_id)
@@ -455,7 +694,8 @@ class FighterDecision:
                         fighter.guidance_target_id = missile.target_id
             return missile
 
-        launched = fire(assessment)
+        launched = fire(assessment) if self.doctrine.data["launch_decision"].get(
+            "automatic", True) else None
         track, events, conditions = self.observe(fighter, tracks, missiles, time_s)
         matched = self.doctrine.matching_rules(
             self.state, fighter.role, events, conditions, fighter.side)

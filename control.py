@@ -16,12 +16,14 @@ INSTANTANEOUS_ACTIONS = frozenset((
 OUT_ACTIONS = frozenset((
     "TURN_AGAINST_FIGHTER", "TURN_AGAINST_FIGHTER_RIGHT",
     "TURN_AGAINST_FIGHTER_LEFT", "TURN_AGAINST_MISSILE",
+    "U_TURN", "F_POLE",
 ))
 DIRECTIONAL_ACTIONS = OUT_ACTIONS | frozenset((
     "TURN_AGAINST_FIGHTER_RIGHT", "TURN_AGAINST_FIGHTER_LEFT",
     "OFFSET_RIGHT_30", "OFFSET_LEFT_30", "OFFSET_RIGHT_45", "OFFSET_LEFT_45",
     "MISSILE_BREAK_RIGHT", "MISSILE_BREAK_LEFT",
     "EMERGENCY_RIGHT_OFFSET_DESCEND", "EMERGENCY_LEFT_OFFSET_DESCEND",
+    "TURN_90",
 ))
 
 
@@ -215,6 +217,15 @@ def apply_actions(fighter, actions, tracks, trim, defaults):
     for action in movement:
         if action == "TRACK":
             heading = bearing
+        elif action == "TRACK_ENEMY":
+            heading = bearing
+        elif action == "U_TURN":
+            heading = bearing + math.pi
+            altitude_command = altitude - defaults["altitude_step_m"]
+        elif action == "F_POLE":
+            heading = bearing + math.pi
+        elif action == "TURN_90":
+            heading = bearing + math.pi / 2
         elif action in ("TURN_AGAINST_FIGHTER", "TURN_AGAINST_FIGHTER_RIGHT",
                         "TURN_AGAINST_FIGHTER_LEFT"):
             heading = bearing + math.pi
